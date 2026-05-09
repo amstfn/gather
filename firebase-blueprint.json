@@ -1,0 +1,87 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "bio": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email"]
+    },
+    "Activity": {
+      "title": "Activity",
+      "description": "Information about a small group activity/event",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "startTime": { "type": "string" },
+        "location": { "type": "string" },
+        "type": { "type": "string" },
+        "maxParticipants": { "type": "number" },
+        "currentParticipantCount": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "creatorId": { "type": "string" },
+        "creatorName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "date", "startTime", "location", "type", "creatorId"]
+    },
+    "Registration": {
+      "title": "Registration",
+      "description": "User RSVP for an activity",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "activityId": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userPhoto": { "type": "string" },
+        "status": { "type": "string", "enum": ["going", "maybe", "not going"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["activityId", "userId", "status"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Comment or short message on an activity page",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "activityId": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userPhoto": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["activityId", "userId", "text"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Global user profiles"
+    },
+    "/activities/{activityId}": {
+      "schema": "Activity",
+      "description": "Main activity documents"
+    },
+    "/activities/{activityId}/registrations/{registrationId}": {
+      "schema": "Registration",
+      "description": "Participants for a specific activity"
+    },
+    "/activities/{activityId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Discussion thread for an activity"
+    }
+  }
+}

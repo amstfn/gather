@@ -1,0 +1,102 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // -------------------------------------------------------------------------
+    // Global Safety Net
+    // -------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Heler Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    // -------------------------------------------------------------------------
+    // User Profiles
+    // -------------------------------------------------------------------------
+    function isValidUser(data) {
+      return data.uid is string && data.uid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() <= 100 &&
+             data.email is string && data.email.size() <= 255;
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isOwner(userId) && isValidUser(incoming()) && 
+                    incoming().keys().hasAll(['uid', 'displayName', 'email', 'createdAt']) &&
+                    incoming().keys().size() <= 10;
+      allow update: if isOwner(userId) && isValidUser(incoming()) &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'bio']);
+    }
+
+    // -------------------------------------------------------------------------
+    // Activities
+    // -------------------------------------------------------------------------
+    function isValidActivity(data) {
+      return data.title is string && data.title.size() <= 150 &&
+             data.description is string && data.description.size() <= 2000 &&
+             data.date is string &&
+             data.startTime is string &&
+             data.location is string && data.location.size() <= 255 &&
+             data.type is string &&
+             data.maxParticipants is number && data.maxParticipants >= 2 && data.maxParticipants <= 100 &&
+             data.isPublic is bool &&
+             data.creatorId == request.auth.uid;
+    }
+
+    match /activities/{activityId} {
+      allow read: if true; // Publicly viewable or restricted by list query
+      allow list: if activityId == null || (isSignedIn() && (resource.data.isPublic == true || resource.data.creatorId == request.auth.uid));
+      allow get: if isValidId(activityId) && (resource == null || resource.data.isPublic == true || resource.data.creatorId == request.auth.uid);
+      
+      allow create: if isSignedIn() && isValidActivity(incoming()) &&
+                    incoming().createdAt == request.time &&
+                    incoming().keys().hasAll(['title', 'description', 'date', 'startTime', 'location', 'type', 'maxParticipants', 'isPublic', 'creatorId', 'creatorName', 'currentParticipantCount', 'createdAt']);
+      
+      allow update: if isSignedIn() && (
+        // Creator can update details
+        (isOwner(existing().creatorId) && isValidActivity(incoming()) && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'date', 'startTime', 'location', 'type', 'maxParticipants', 'isPublic'])) ||
+        // Anyone can update participant count (ideally would be more restricted)
+        (incoming().diff(existing()).affectedKeys().hasOnly(['currentParticipantCount']) && 
+         (incoming().currentParticipantCount == existing().currentParticipantCount + 1 || 
+          incoming().currentParticipantCount == existing().currentParticipantCount - 1))
+      );
+      
+      allow delete: if isSignedIn() && isOwner(existing().creatorId);
+
+      // --- Subcollections ---
+
+      match /registrations/{regId} {
+        function isValidRegistration(data) {
+          return data.activityId == activityId &&
+                 data.userId == request.auth.uid &&
+                 data.status in ['going', 'maybe', 'not going'];
+        }
+        
+        allow read: if isSignedIn();
+        allow create: if isOwner(regId) && isValidRegistration(incoming()) && existsAfter(/databases/$(database)/documents/activities/$(activityId));
+        allow update: if isOwner(regId) && isValidRegistration(incoming()) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        allow delete: if isOwner(regId);
+      }
+
+      match /messages/{messageId} {
+        function isValidMessage(data) {
+          return data.activityId == activityId &&
+                 data.userId == request.auth.uid &&
+                 data.text is string && data.text.size() <= 500;
+        }
+
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && isValidMessage(incoming()) && existsAfter(/databases/$(database)/documents/activities/$(activityId));
+        allow delete: if isOwner(existing().userId);
+      }
+    }
+  }
+}
